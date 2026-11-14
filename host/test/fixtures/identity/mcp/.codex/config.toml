@@ -1,0 +1,10 @@
+model = "gpt-5"
+
+[mcp_servers.playwright]
+url = "http://localhost:8765/mcp"
+
+[mcp_servers.playwright.env]
+FOO = "bar"
+
+[other_section]
+command = "should-not-be-parsed"

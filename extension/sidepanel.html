@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Journal</title>
+  <link rel="icon" type="image/png" href="icons/icon-32.png">
   <link rel="stylesheet" href="dist/sidepanel.css">
   <link rel="stylesheet" href="select.css">
   <!-- tokens 必须紧贴 sidepanel.css 之前：dist/sidepanel.css 内含
@@ -23,7 +24,6 @@
   <header id="header">
     <div id="header-left">
       <span id="app-title"><span class="brand-mark" aria-hidden="true">J</span>Journal</span>
-      <small id="app-version" class="app-version" hidden></small>
       <time id="today-display"></time>
     </div>
     <div id="header-right">
@@ -34,6 +34,11 @@
       <button id="btn-skills" class="hdr-btn ghost skills-btn is-unknown" data-icon="sparkle"
               aria-label="AI Skill 状态" title="AI Skill 状态（各 agent 的 journal skill 安装/同步情况）"
               aria-haspopup="dialog" aria-expanded="false"></button>
+      <button id="btn-mcp" class="hdr-btn ghost mcp-btn is-unknown" data-icon="plug"
+              aria-label="MCP 状态" title="MCP 状态（各客户端的 server 配置概况）"
+              aria-haspopup="dialog" aria-expanded="false"></button>
+      <button id="version-chip" class="version-chip is-unknown" type="button"
+              aria-haspopup="dialog" aria-expanded="false" hidden></button>
       <button id="btn-settings" class="hdr-btn ghost" data-icon="settings" aria-label="设置" title="设置"></button>
     </div>
   </header>
@@ -397,7 +402,33 @@
     </div>
     <div id="skills-overall" class="skills-overall" role="status" aria-live="polite"></div>
     <ul id="skills-list" class="skills-list"></ul>
+    <!-- 未装 / 落后入口的同步命令（可复制，由人或 agent 执行；界面不代写用户目录） -->
+    <div id="skills-sync" class="skills-sync hidden"></div>
     <button id="btn-skills-copy" class="skills-copyall-btn"><i data-icon="copy" data-icon-size="14"></i><span>复制所有路径给 AI</span></button>
+  </div>
+
+  <!-- MCP 状态弹窗：本机各客户端 MCP 配置概况（只读，不执行 command、不连 url） -->
+  <div id="mcp-popover" class="skills-popover mcp-popover hidden" role="dialog" aria-label="MCP 状态">
+    <div class="skills-pop-head">
+      <span class="skills-pop-title">MCP 状态</span>
+      <button id="btn-mcp-refresh" class="skills-refresh-btn" type="button" data-icon="sync" data-icon-size="13"
+              aria-label="重新检测" title="重新检测"></button>
+    </div>
+    <div id="mcp-overall" class="skills-overall" role="status" aria-live="polite"></div>
+    <ul id="mcp-server-list" class="skills-list"></ul>
+    <p id="mcp-guide" class="skills-sync-tip hidden">还没有配置任何 MCP server；把 [mcp_servers.名字] 或 mcpServers 条目加进下面任一文件后点刷新。</p>
+    <div class="mcp-clients-head">客户端配置文件</div>
+    <ul id="mcp-client-list" class="mcp-client-list"></ul>
+  </div>
+
+  <!-- 版本身份弹窗：跑的是哪一版 / 仓库是哪一版 / 部署副本落后没 -->
+  <div id="version-popover" class="skills-popover version-popover hidden" role="dialog" aria-label="版本身份">
+    <div class="skills-pop-head">
+      <span class="skills-pop-title">版本身份</span>
+      <button id="btn-version-copy" class="skills-refresh-btn" type="button" data-icon="copy" data-icon-size="13"
+              aria-label="复制版本信息" title="复制版本信息"></button>
+    </div>
+    <div id="version-body" class="version-body"></div>
   </div>
 
   <script type="module" src="entries/sidepanel.js"></script>

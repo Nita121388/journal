@@ -17,7 +17,7 @@ const REQUIRED = [
   'timeline', 'chevronLeft', 'chevronRight', 'chevronDown', 'flame', 'search', 'filter',
   'template', 'save', 'copy', 'tag', 'folder', 'close', 'check', 'more', 'pin', 'sparkle', 'trash',
   'layout', 'list', 'grid',
-  'gauge', 'flag', 'clock', 'play', 'note', 'sync', 'pencil', 'user',
+  'gauge', 'flag', 'clock', 'play', 'note', 'sync', 'pencil', 'user', 'plug',
 ];
 
 const SVG_NS = 'http://www.w3.org/2000/svg';

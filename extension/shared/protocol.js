@@ -41,6 +41,11 @@ export const ROUTES = Object.freeze({
   skills: '/api/skills',
   skillStatus: '/api/skill-status',
 
+  /** 本机各客户端 MCP 配置概况（只读解析，不执行/不连接） */
+  mcp: '/api/mcp',
+  /** 仓库 manifest 版本（判定部署副本是否落后） */
+  version: '/api/version',
+
   metaPropertyLibrary: '/api/meta/propertyLibrary',
   metaSavedViews: '/api/meta/savedViews',
   metaTemplates: '/api/meta/templates',

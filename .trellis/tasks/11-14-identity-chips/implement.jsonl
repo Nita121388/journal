@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "host 新模块 quality 口径"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "静默降级与错误处理口径"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "views/components/entries 分层约束"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "DOM 渲染组件规范（textContent 等）"}

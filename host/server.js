@@ -7,8 +7,7 @@
  */
 
 import { createServer } from 'node:http';
-import { readFileSync, readdirSync, statSync, existsSync, realpathSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { hostname, platform, release, homedir } from 'node:os';
@@ -19,6 +18,7 @@ import { addMinutes, cardMatchesQuery } from '../extension/shared/model.js';
 import { createStore, getPropertyLibrary, savePropertyLibrary, getTemplates, saveTemplates, getSavedViews, saveSavedViews, upsertTemplate, deleteTemplate, getTemplatesSeed, saveTemplatesSeed, TemplateValidationError, BuiltinTemplateError } from './lib/storage.js';
 import { readConfig as readAiConfig, isConfigured as isAiConfigured, inferProp as inferPropAi, writeConfig as writeAiConfig, PROVIDER_INFO, SUGGESTED_MODELS, FIXED_CRED_PROVIDERS, PROVIDER_LOGO_MAP } from './lib/llm.js';
 import { createLogger } from './lib/logger.js';
+import { checkSkillStatus as identityCheckSkillStatus, defaultSkillLocations, buildMcp } from './lib/identity.mjs';
 import { createBackplane } from './sync/backplane.js';
 import { runSync, syncStatus } from './sync/engine.js';
 
@@ -252,89 +252,34 @@ function scanSkills() {
 /* ─── journal skill 安装状态检测 ────────────────────────── */
 
 const SKILL_NAME = 'journal';
-const PROJECT_DIR = process.env.JOURNAL_PROJECT_DIR || 'E:\\primary\\projects\\journal';
-const USER_SKILLS_DIRS = {
-  Pi: 'C:\\Users\\chemclin\\.agents\\skills',
-  Claude: 'C:\\Users\\chemclin\\.claude\\skills',
-  Codex: 'C:\\Users\\chemclin\\.codex\\skills',
-};
+// 项目源所在仓库：prod host 部署在 D 盘（不在仓库工作区），因此不能由 __dirname 推导。
+// 需要时可 JOURNAL_PROJECT_DIR 覆盖。
+const PROJECT_DIR = process.env.JOURNAL_PROJECT_DIR || 'E:/primary/projects/journal';
+const SKILL_SOURCE = join(PROJECT_DIR, '.agents', 'skills', SKILL_NAME, 'SKILL.md');
 
 /**
- * 读取一份 SKILL.md 的指纹：行数 + mtime + 内容哈希 + 物理路径。
- * 只探测存在性只能看出「文件在不在」——实际最常见的坏状态是
- * 「文件在但内容落后于项目源」（三入口 junction 共用同一份旧副本），
- * 所以必须把内容指纹带给 UI，才能标出「⚠️ 落后」。
- * realpath 用于识别 junction：`.agents/.claude/.codex` 三个入口指向同一物理文件时，
- * 状态面板只应出一行，而不是三行同容的假象。
+ * journal skill 在本机各 agent 入口的安装 / 同步状态。
+ * 判定口径（只读、三态不冒充、物理文件去重、sha256 比对）统一在 lib/identity.mjs，
+ * server 只负责拼装「项目源 + 四个入口」这一份参数。
  */
-function skillFileInfo(p) {
-  try {
-    const st = statSync(p);
-    if (!st.isFile()) return null;
-    const raw = readFileSync(p, 'utf-8');
-    let real;
-    try { real = realpathSync(p); } catch { real = p; }
-    return {
-      lines: raw.split(/\r?\n/).length,
-      mtime: st.mtime.toISOString(),
-      hash: createHash('md5').update(raw).digest('hex'),
-      real,
-    };
-  } catch {
-    return null;
-  }
+function checkSkillStatus() {
+  return identityCheckSkillStatus({
+    name: SKILL_NAME,
+    sourceFile: SKILL_SOURCE,
+    locations: defaultSkillLocations(homedir(), SKILL_NAME),
+  });
 }
 
-function checkSkillStatus() {
-  const locations = [
-    { platform: '项目自带', path: join(PROJECT_DIR, '.agents', 'skills', SKILL_NAME, 'SKILL.md') },
-  ];
-  for (const [platform, dir] of Object.entries(USER_SKILLS_DIRS)) {
-    locations.push({ platform, path: join(dir, SKILL_NAME, 'SKILL.md') });
+/** 版本身份：仓库里 manifest 的版本（供 UI 判断运行中的部署副本是否落后于仓库） */
+function repoManifest() {
+  const file = join(PROJECT_DIR, 'extension', 'manifest.json');
+  try {
+    const m = JSON.parse(readFileSync(file, 'utf-8'));
+    return { repoVersion: typeof m.version === 'string' ? m.version : null, repoName: typeof m.name === 'string' ? m.name : null, projectDir: PROJECT_DIR };
+  } catch {
+    // 仓库不在本机（如只看 prod 部署）时静默降级：UI 显示版本未知
+    return { repoVersion: null, repoName: null, projectDir: PROJECT_DIR };
   }
-  locations.push({ platform: 'skillshare全局', path: join(SKILLS_DIR, SKILL_NAME, 'SKILL.md') });
-
-  const detail = locations.map(loc => {
-    const info = skillFileInfo(loc.path);
-    return {
-      platform: loc.platform,
-      path: loc.path,
-      installed: Boolean(info),
-      ...(info ? { lines: info.lines, mtime: info.mtime, hash: info.hash, real: info.real } : {}),
-    };
-  });
-  // 去重：junction 让 `.agents/.claude/.codex` 三入口指向同一物理文件（realpath 相同），
-  // 每个物理副本只出一行，平台名合并展示（如「Pi / Claude / Codex」），
-  // 否则弹窗里三行同容是假象。
-  const seen = new Map(); // realpath(小写) → 行索引
-  const uniq = [];
-  for (const d of detail) {
-    const key = (d.real ?? d.path).toLowerCase();
-    const i = seen.get(key);
-    if (i === undefined) { seen.set(key, uniq.length); uniq.push(d); continue; }
-    uniq[i].platform = `${uniq[i].platform} / ${d.platform}`;
-  }
-  detail.length = 0;
-  detail.push(...uniq);
-  // 与「项目自带」逐份比对内容指纹：落后 = 存在但内容不一致
-  const source = detail.find(d => d.platform === '项目自带');
-  const sourceHash = source?.hash ?? null;
-  for (const d of detail) {
-    d.sameAsSource = Boolean(d.installed && sourceHash && d.hash === sourceHash);
-    delete d.hash; // 指纹只用于比对，不往外发
-    delete d.real; // 物理路径只用于去重，不往外发
-  }
-  const staleCount = detail.filter(d => d.installed && !d.sameAsSource).length;
-  const installedCount = detail.filter(d => d.installed).length;
-  return {
-    name: SKILL_NAME,
-    installed: installedCount > 0,
-    installedCount,
-    total: detail.length,
-    staleCount,
-    sourceLines: source?.lines ?? null,
-    locations: detail,
-  };
 }
 
 /* ─── 同步配置（脱敏） ──────────────────────────────────── */
@@ -806,6 +751,17 @@ export async function createApp(store, { logger } = {}) {
       }
       if (path === '/api/skill-status' && method === 'GET') {
         return ok(res, checkSkillStatus());
+      }
+      /**
+       * 本机各客户端 MCP 配置概况（只读解析配置文本）。
+       * 绝不执行其中 command、绝不连接 url —— 这里只返回「有什么」。
+       */
+      if (path === '/api/mcp' && method === 'GET') {
+        return ok(res, buildMcp({ home: homedir() }));
+      }
+      /** 仓库 manifest 版本（供右上角版本徽标判定「部署副本是否落后」） */
+      if (path === '/api/version' && method === 'GET') {
+        return ok(res, repoManifest());
       }
 
       return err(res, 404, 'NOT_FOUND', `${method} ${path} not found`);

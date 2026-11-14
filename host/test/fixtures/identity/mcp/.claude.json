@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "filesystem": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."] },
+    "gitnexus": { "url": "http://127.0.0.1:4747/mcp" }
+  },
+  "projects": {
+    "E:/primary/projects/journal": {
+      "mcpServers": { "extra": { "command": "node", "args": ["extra.mjs"] } }
+    }
+  }
+}

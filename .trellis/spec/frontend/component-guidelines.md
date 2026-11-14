@@ -376,3 +376,40 @@ if (rowIconPop     && e.key==='Escape') { e.preventDefault(); closeRowIconPicker
 **验证**：`dev-loop --scenario drag-schedule`（合成 `DragEvent` + `DataTransfer` 驱动，
 不用真实鼠标 DnD——无法逐帧断言 ghost）。场景要用**确保式播种**并在开头显式切视图
 （见 [dev-loop.md](./dev-loop.md) 的两条 Gotcha）。
+
+## 右上角身份区三件套（Skill / MCP / 版本，2026-11-14）
+
+header 右侧三个紧凑徽标（`#btn-skills` / `#btn-mcp` / `#version-chip`），点开各自锚定弹窗。
+数据面统一在 host `lib/identity.mjs`（零依赖、只读），前端视图各一份但共享同一套弹窗模式。
+
+### 契约（跨层，host ↔ views 对齐）
+
+| 契约 | 说明 |
+|---|---|
+| 三态不冒充 | `sameAsSource === null` = 不知道（源缺失/读不到），**不得**被 `Boolean()` 折叠成 false 误报落后；`false` 才是明确落后、`true` 明确一致。徽标：✅ / ⚠️ / ❔。历史 bug：旧 `checkSkillStatus` 用 `Boolean(...)` 把源缺失折叠成 stale。 |
+| 物理文件去重 | 多入口指向同一物理文件（junction/链接）必须合并一行（`platforms: []` 累加）。host 用 **realpath 小写** 作 key（Windows 上 ino 不稳定，realpath 才可靠）。 |
+| 比对字段不外发 | `hash` / `real` / `ino` 只在服务端内部用，返回前 delete；行数 `lines` 可外发（供「125/344 行」对比展示）。 |
+| 指纹算法 | sha256（不要退回 md5；口径与 loop/board 一致）。 |
+| MCP 只读 | `buildMcp` 只解析配置文本（JSON / 极简 TOML），**绝不执行 command、绝不连 url**；坏文件单文件 try/catch 记 `errors`，不崩整批。 |
+| 界面不代写用户目录 | 未装/落后时只给**可复制的同步命令**（`mkdir -p … && cp …`），复制交给人或 agent 执行；`sourceFile` 缺失时不给命令（`syncCommand` 返回 null，避免给出跑不了的命令）。 |
+| 静默降级 | host 离线 / 检测失败 → 徽标灰态 + 标题写原因；`hostFetch` 回 `ok:false` 不抛异常，loader 必须显式判 `res.ok === false` 并转入 err 分支（makePort 离线路径就是这样返回的）。 |
+| 统计不信 host | 前端 `normalizeMcp` 由 servers 重推 stats，不透传 host 统计字段。 |
+
+### Gotcha：锚定弹窗的「右对齐」会把浮层推出视口左侧
+
+`right = innerWidth - anchor.right` 只在**触发器贴视口右缘**时成立。header 加了第二个按钮后，
+skills/MCP 按钮右缘 ≈ 246px，弹窗（320–340px 宽）左缘被推到 **-68px**（dev-loop 2026-11-14 实测）。
+**正解**：两轴都夹到视口内——先右缘对齐锚点，若左缘越界再回退到「视口宽 - 弹宽 - margin」；
+垂直同理（底部越界时上移）。唯一实现：`features/popover.js` 的 `anchorPopover(pop, anchor)`
+（三个弹窗共用，新弹窗必须复用，不得就地再写一份 getBoundingClientRect 三行式）。
+测量前提：调用前必须已 `classList.remove('hidden')`，否则 `offsetWidth = 0` 量不到宽度。
+
+### manifest 顶层 `icons`（浏览器标签页 logo）
+
+只写 `action.default_icon` 时，扩展管理页与扩展页面标签页 favicon 是灰色占位（2026-11-14 实测
+「标签栏没 logo」根因）。必须同时写顶层 `icons`（16/32/48/128），HTML 里再补
+`<link rel="icon">` 兜底。Chrome 加载的是部署副本——改完必须 robocopy 到
+`D:\Apps\ChromeExtensions\journal-dev\extension` 并在 chrome://extensions 重载。
+
+**验证**：`dev-loop --scenario skills --width 320,360,400,500`（覆盖三徽标存在性、
+弹窗视口内、MCP 四客户端入口恒全列、版本行数、Esc 生命周期）。

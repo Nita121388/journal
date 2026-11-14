@@ -18,6 +18,8 @@ import { applyView, saveCurrentView } from '../views/named-view.js';
 import { renderCardPool } from '../views/pool.js';
 import { addDays, markViewMode, renderRightView, requestFocusScroll } from '../views/rightview.js';
 import { skillsCache, loadSkillStatus, openSkillsPopover } from '../views/skills.js';
+import { loadMcp, openMcpPopover } from '../views/mcp.js';
+import { openVersionPopover } from '../views/version.js';
 import { openTemplateMenu } from '../features/template-menu.js';
 
 /** 绑定视图级交互。 */
@@ -211,4 +213,11 @@ export function bindViews() {
       showToast('复制失败，请手动复制', 'error');
     }
   });
+
+  // ── MCP 状态（右上角身份区弹窗）──
+  els.mcpBtn?.addEventListener('click', () => { void openMcpPopover(els.mcpBtn); });
+  els.mcpRefresh?.addEventListener('click', () => { void loadMcp(); });
+
+  // ── 版本身份（右上角身份区弹窗）──
+  els.versionChip?.addEventListener('click', () => { void openVersionPopover(els.versionChip); });
 }

@@ -190,3 +190,43 @@ test('meta 端点：propertyLibrary / templates / savedViews 读写', async () =
   assert.equal(lib.ok, true);
   assert.equal((await api('GET', '/api/meta/propertyLibrary')).json.data.client.type, 'text');
 });
+
+test('GET /api/version：报仓库 manifest 版本', async () => {
+  const { status, json } = await api('GET', '/api/version');
+  assert.equal(status, 200);
+  assert.equal(json.ok, true);
+  assert.equal(typeof json.data.repoVersion, 'string');
+  assert.ok(/^\d+\.\d+\.\d+$/.test(json.data.repoVersion));
+  assert.equal(json.data.projectDir.length > 0, true);
+});
+
+test('GET /api/mcp：只读返回 MCP 配置概况（四客户端入口恒全列）', async () => {
+  const { status, json } = await api('GET', '/api/mcp');
+  assert.equal(status, 200);
+  assert.equal(json.ok, true);
+  const { servers, clients, stats, errors } = json.data;
+  assert.ok(Array.isArray(servers));
+  assert.equal(clients.length, 4, '四个客户端入口全列（引导用）');
+  assert.deepEqual(clients.map((c) => c.client).sort(), ['claude', 'codex', 'cursor', 'mcporter']);
+  assert.equal(stats.total, servers.length);
+  assert.equal(stats.stdio + stats.http <= stats.total, true);
+  assert.ok(Array.isArray(errors), '坏配置只记 error 不崩');
+});
+
+test('GET /api/skill-status：三态口径（platforms 数组 + 源独立字段）', async () => {
+  const { status, json } = await api('GET', '/api/skill-status');
+  assert.equal(status, 200);
+  assert.equal(json.ok, true);
+  const d = json.data;
+  assert.equal(d.name, 'journal');
+  // 入口是 junction 时会合并成一行，所以 total 是 1..4（未装的行按路径保留，不去重）
+  assert.ok(d.total >= 1 && d.total <= 4, `total 应在 1..4，实际 ${d.total}`);
+  assert.equal(d.installed, d.installedCount > 0);
+  assert.equal(d.staleCount, d.locations.filter((l) => l.installed && l.sameAsSource === false).length);
+  for (const l of d.locations) {
+    assert.ok(Array.isArray(l.platforms) && l.platforms.length > 0, 'platforms 是非空数组');
+    // 比对用字段不外发
+    assert.equal('hash' in l, false);
+    assert.equal('real' in l, false);
+  }
+});

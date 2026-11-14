@@ -16,6 +16,8 @@ import { refreshAll } from '../views/refresh.js';
 import { loadPoolViews } from '../views/named-view.js';
 import { ensureBuiltinTemplates } from '../state/template-seed.js';
 import { loadSkillStatus } from '../views/skills.js';
+import { loadMcp } from '../views/mcp.js';
+import { loadVersion } from '../views/version.js';
 import { markViewMode, requestFocusScroll } from '../views/rightview.js';
 import { updateHeaderDate } from '../views/calendar.js';
 import { openEditor, openEditorRange, updateEditorDuration } from '../features/card-editor.js';
@@ -73,6 +75,9 @@ export async function init() {
   // 内置模板 seed（只一次、不复活；host 未就绪时静默跳过，下次启动自愈）
   await ensureBuiltinTemplates();
 
-  // 本机 AI Skill 状态（供「复制所有路径给 AI」）
+  // 右上角项目身份区：本机 Skill 状态 + MCP 配置 + 仓库版本
+  // （三者都静默降级：host 不可达时徽标转灰，不影响主流程）
   await loadSkillStatus();
+  await loadMcp();
+  await loadVersion();
 }

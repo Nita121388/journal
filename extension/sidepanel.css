@@ -55,18 +55,47 @@ header#header {
   line-height: 1;
 }
 
-/* 版本徽标（components/version-badge.js）：发丝级信息，不参与层级。
- * R11：不用主色、不加背景 —— 它只回答“我装的是哪个包”。 */
-.app-version {
+/* 版本徽标：2026-11-14 从左侧「发丝级小字」升级为右上角身份区 chip
+ * （v0.2.0 · dev 标记 · stale↑ 落后仓库 · ? 无法判定）。
+ * 只回答“我装的是哪个包 / 是不是旧部署副本”，不参与视觉层级竞争。 */
+.version-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-chip);
+  background: transparent;
+  color: var(--ink-weak);
+  font-family: var(--font);
   font-size: var(--fs-10-5);
   font-weight: 500;
-  color: var(--ink-weak);
-  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
   white-space: nowrap;
-  flex: 0 0 auto;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
-.app-version[hidden] { display: none; }
+.version-chip:hover { background: var(--hover); color: var(--ink); }
+.version-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.version-chip[hidden] { display: none; }
+.version-chip.is-stale { border-color: var(--warn); color: var(--warn); }
+.version-chip.is-unknown { color: var(--ink-weak); }
+.version-chip-dev { opacity: 0.72; }
+.version-chip-stale { font-weight: 700; }
+.version-chip-unknown { opacity: 0.72; }
+
+/* 窄侧栏（320–360）里版本 chip 先让出 dev 标记；
+ * 320 是受支持的最窄档（smoke 断言无横向溢出），chip 本体保留。
+ * <300 只是防御性兜底（当前 Chrome 侧栏到不了这么窄）。 */
+@media (max-width: 360px) {
+  .version-chip-dev { display: none; }
+  #today-display { font-size: 10.5px; }
+}
+@media (max-width: 300px) {
+  .version-chip { display: none; }
+}
 
 #today-display {
   font-size: 11.5px;
@@ -701,9 +730,10 @@ body.panels-open #board::before {
  * 原先是左栏底部折叠区块；2026-11-12 移到 header 右侧，点击出锚定弹窗。
  * z-index 1000 与 .template-menu 同一档（LAYER_Z.POPOVER 那批行级浮层）。 */
 
-.skills-btn { position: relative; }
-/* 状态点：右下角 6px 圆点，静音灰=未探测 / 绿=已装 / 黄=副本落后 / 红=未装 */
-.skills-btn::after {
+.skills-btn, .mcp-btn { position: relative; }
+/* 状态点：右下角 6px 圆点，静音灰=未探测 / 绿=正常 / 黄=落后或有坏配置 / 红=未装或未配置 */
+.skills-btn::after,
+.mcp-btn::after {
   content: '';
   position: absolute; right: 3px; bottom: 3px;
   width: 6px; height: 6px; border-radius: 50%;
@@ -711,9 +741,12 @@ body.panels-open #board::before {
   box-shadow: 0 0 0 2px var(--canvas);
   transition: background-color var(--dur-1) var(--ease-out);
 }
-.skills-btn.is-ok::after { background: var(--success); }
-.skills-btn.is-stale::after { background: var(--warn); }
-.skills-btn.is-bad::after { background: var(--danger); }
+.skills-btn.is-ok::after,
+.mcp-btn.is-ok::after { background: var(--success); }
+.skills-btn.is-stale::after,
+.mcp-btn.is-warn::after { background: var(--warn); }
+.skills-btn.is-bad::after,
+.mcp-btn.is-bad::after { background: var(--danger); }
 
 .skills-popover {
   position: fixed;
@@ -793,6 +826,87 @@ body.panels-open #board::before {
 }
 .skills-copyall-btn:hover { background: var(--accent); color: var(--on-accent); }
 .skills-copyall-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ─── 同步命令区（Skill 弹窗内：未装 / 落后入口的可复制命令） ── */
+.skills-sync {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border);
+}
+.skills-sync.hidden { display: none; }
+.skills-sync-head {
+  font-size: 10px; color: var(--color-muted);
+  margin-bottom: 3px;
+}
+.skills-sync-row {
+  display: flex; align-items: flex-start; gap: 5px;
+  padding: 1px 0;
+}
+.skills-sync-cmd {
+  flex: 1; min-width: 0;
+  font-size: 10px; line-height: 1.45;
+  color: var(--color-text);
+  word-break: break-all;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.skills-sync-tip {
+  margin: 3px 0 0;
+  font-size: 10px; line-height: 1.45;
+  color: var(--color-muted);
+}
+.skills-sync-tip.hidden { display: none; }
+
+/* ─── MCP 弹窗（#mcp-popover） ────────────────────── */
+.mcp-popover { width: 340px; }
+
+.mcp-transport {
+  flex: 0 0 auto;
+  font-size: 9.5px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--color-border);
+  color: var(--color-muted);
+}
+.mcp-transport.is-http { color: var(--success); border-color: var(--success); }
+.mcp-transport.is-stdio { color: var(--accent); border-color: var(--color-accent-light); }
+
+.mcp-sources { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+.mcp-source-chip {
+  font-size: 9.5px; padding: 0 4px;
+  border-radius: 3px;
+  background: var(--color-cell-empty);
+  color: var(--color-muted);
+  cursor: help;
+}
+
+.mcp-clients-head {
+  margin: 6px 0 3px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border);
+  font-size: 10px; color: var(--color-muted);
+}
+.mcp-client-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.mcp-client-item {
+  display: flex; align-items: baseline; gap: 5px;
+  font-size: 10px;
+}
+.mcp-client-name { flex: 0 0 56px; color: var(--color-muted); }
+.mcp-client-path {
+  flex: 1; min-width: 0; word-break: break-all;
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--color-text);
+}
+.mcp-client-item.is-missing .mcp-client-path { color: var(--color-muted); }
+
+/* ─── 版本身份弹窗（#version-popover） ─────────────── */
+.version-body { display: flex; flex-direction: column; gap: 2px; }
+.version-line { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; }
+.version-line-key { flex: 0 0 64px; color: var(--color-muted); }
+.version-line-val { flex: 1; min-width: 0; word-break: break-all; }
+.version-line-val.is-mono { font-family: ui-monospace, Consolas, monospace; }
+.version-line-val.is-warn { color: var(--warn); }
+.version-line-val.is-ok { color: var(--success); }
+.version-line-val.is-muted { color: var(--color-muted); }
 
 /* ─── 右侧时间线 ─────────────────────────────── */
 

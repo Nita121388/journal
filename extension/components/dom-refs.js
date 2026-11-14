@@ -42,8 +42,24 @@ export const els = {
   skillsPopover: document.getElementById('skills-popover'),
   skillsOverall: document.getElementById('skills-overall'),
   skillsList: document.getElementById('skills-list'),
+  skillsSync: document.getElementById('skills-sync'),
   skillsRefresh: document.getElementById('btn-skills-refresh'),
   skillsCopyAll: document.getElementById('btn-skills-copy'),
+
+  // mcp（右上角身份区：#btn-mcp 锚定 #mcp-popover）
+  mcpBtn: document.getElementById('btn-mcp'),
+  mcpPopover: document.getElementById('mcp-popover'),
+  mcpOverall: document.getElementById('mcp-overall'),
+  mcpServerList: document.getElementById('mcp-server-list'),
+  mcpGuide: document.getElementById('mcp-guide'),
+  mcpClientList: document.getElementById('mcp-client-list'),
+  mcpRefresh: document.getElementById('btn-mcp-refresh'),
+
+  // version（右上角身份区：#version-chip 锚定 #version-popover）
+  versionChip: document.getElementById('version-chip'),
+  versionPopover: document.getElementById('version-popover'),
+  versionBody: document.getElementById('version-body'),
+  versionCopy: document.getElementById('btn-version-copy'),
   hostStatusBtn: document.getElementById('btn-host-status'),
   hostBanner: document.getElementById('host-banner'),
   hostBannerStart: document.getElementById('host-banner-start'),
