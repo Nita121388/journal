@@ -61,7 +61,8 @@ async function collect(page, theme) {
       .map((b) => b.id || '(no id)');
 
     // ⑨ 区块标题不再 uppercase / letter-spacing（对中文无效，只增噪）
-    // 只查外壳的四个区块头（卡片池/日历/打卡/Skills）；弹窗里的 .section-label 属于 P5
+    // 只查侧栏实际存在的区块头（卡片池/日历/打卡）；Skills 已迁右上角弹窗（c806b7c），
+    // 弹窗里的 .section-label 属于 P5 —— 所以数量随产品演进变，断言不写死条数（D-14）。
     const labels = [...document.querySelectorAll('#sidebar .section-label')];
     const labelStyles = labels.map((l) => {
       const cs = getComputedStyle(l);
@@ -130,12 +131,14 @@ export async function runShell({ page, width, outDir }) {
     add(`${tag} header 按钮 ≥3 且都有 aria-label`,
       m.headerBtnCount >= 3 && m.headerNoLabel.length === 0,
       `count=${m.headerBtnCount} missing=[${m.headerNoLabel.join(',')}]`);
-    add(`${tag} .section-label 无 uppercase / letter-spacing 且带 SVG 图标`,
-      m.labelStyles.length === 4
+    // D-14：不要在断言里写死条数（旧断言要求 4 个，Skills 迁走后只剩 3 个 → 假红）。
+    // 强度落在「每一个存在的 .section-label 都达标」+ 至少存在 1 个（防选择器失效后空集假绿）。
+    add(`${tag} 每个 .section-label 无 uppercase / letter-spacing 且带 SVG 图标`,
+      m.labelStyles.length > 0
         && m.labelStyles.every((l) => l.transform === 'none'
           && (l.spacing === 'normal' || l.spacing === '0px')
           && l.hasSvg),
-      m.labelStyles.map((l) => `${l.text}:${l.transform}/${l.spacing}/${l.hasSvg ? 'svg' : 'NOsvg'}`).join(' | '));
+      `labels=${m.labelStyles.length} | ${m.labelStyles.map((l) => `${l.text}:${l.transform}/${l.spacing}/${l.hasSvg ? 'svg' : 'NOsvg'}`).join(' | ')}`);
     add(`${tag} dock 不压住内容区底部`, m.dockOverlap <= 0, `overlap=${m.dockOverlap}px`);
 
     await shot(theme);

@@ -9,10 +9,44 @@
  */
 
 import { AA_NORMAL, contrastRatio } from '../lib/a11y.mjs';
+import { seedHost } from '../lib/seed.mjs';
 
 /** 背景是否已解析成真实颜色（`transparent`/空值说明 token 没生效）。 */
 function isOpaqueColor(s) {
   return /^rgba?\(/.test(String(s)) && !/rgba\(0, 0, 0, 0\)/.test(String(s));
+}
+
+/** 本地日期的 YYYY-MM-DD：月/周/日视图都按页面本地 todayKey 分组，
+ *  自备卡必须落在本地「今天」才看得见（不能用 UTC 的 toISOString，会差一天）。 */
+function localDayKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** D-16 自备数据：3 张示例卡（本地今天，带时间与标签）。
+ *
+ * 选自备数据而不是 skip：pill / 色系 / cc-block / 展开态这 5 条断言只有在
+ * 真有卡时才测得出东西；skip 会让默认跑退化成「什么都验证了但一半是 SKIPPED」。
+ * 仅在 host 里一张卡都没有时才补，补完在场景末尾删掉（自清理，不影响 --seed 路径）。 */
+function visualSeedCards(dayKey = localDayKey()) {
+  return [
+    { content: '日历视觉回归：月格 pill 出现且带色系 token', type: 'task', status: '进行中', title: '自备卡 A · 月格 pill', tags: ['回归'], startTime: '09:00', endTime: '10:00', duration: 60, assignedDate: dayKey },
+    { content: '日历视觉回归：周视图卡片走公共 cc-block 组件', type: 'task', status: '待办', title: '自备卡 B · 周视图块', tags: ['设计'], startTime: '14:00', endTime: '15:30', duration: 90, assignedDate: dayKey },
+    { content: '日历视觉回归：展开态正文走 Milkdown 渲染，这一段是展开态断言的正文样本。', type: 'text', status: '进行中', title: '自备卡 C · 展开正文', tags: ['学习'], startTime: '20:00', duration: 45, assignedDate: dayKey },
+  ];
+}
+
+/** 数 host 里的卡片总数。 */
+async function countCards(port) {
+  const res = await fetch(`http://127.0.0.1:${port}/api/cards`);
+  const j = await res.json().catch(() => null);
+  return Array.isArray(j?.data) ? j.data.length : -1;
+}
+
+/** 删除自备卡（场景自清理，避免逐宽度重复叠加）。 */
+async function deleteCards(port, ids) {
+  for (const id of ids) {
+    await fetch(`http://127.0.0.1:${port}/api/cards/${id}`, { method: 'DELETE' }).catch(() => {});
+  }
 }
 
 /** 切到指定视图（#view-dock 是唯一视图入口）。 */
@@ -24,7 +58,7 @@ async function switchMode(page, mode) {
   await page.waitForTimeout(350);
 }
 
-export async function runCalendarVisual({ page, width, outDir }) {
+export async function runCalendarVisual({ page, width, outDir, hostPort }) {
   const checks = [];
   const add = (name, ok, detail) => checks.push([name, Boolean(ok), detail || '']);
   /** 每个视图留一张截图作为人工核对参考图方向的证据。 */
@@ -32,6 +66,27 @@ export async function runCalendarVisual({ page, width, outDir }) {
     if (!outDir) return;
     await page.screenshot({ path: `${outDir}/cal-${tag}-${width}.png`, fullPage: true }).catch(() => {});
   };
+
+  // ── D-16 数据自备：无 --seed 时 5 条数据依赖断言不再假红
+  // host 里一张卡都没有 → 先建 3 张示例卡再跑；跑完在场景末尾删除（自清理）。
+  // 已有卡（如 --seed）→ 完全不动数据，走原路径。
+  let selfSeedIds = [];
+  let dataReady = Boolean(hostPort);
+  let seedNote = '';
+  if (hostPort) {
+    const existing = await countCards(hostPort);
+    if (existing === 0) {
+      const created = await seedHost(hostPort, visualSeedCards());
+      selfSeedIds = created.map((c) => c.id);
+      dataReady = selfSeedIds.length > 0;
+      seedNote = `（自备 ${selfSeedIds.length} 张示例卡，跑完自清理）`;
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(900);
+    }
+  } else {
+    seedNote = '（无隔离 host，无法自备数据）';
+  }
+  add('数据就绪（host 有卡片，或场景已自备）', dataReady, `hostPort=${hostPort ?? 'off'} ${seedNote}`);
 
   // ── 0. dock 存在且与视图模式同步
   const dock = await page.evaluate(() => {
@@ -127,7 +182,7 @@ export async function runCalendarVisual({ page, width, outDir }) {
     };
   });
   if (expand.noButton) {
-    add('展开入口存在', false, '当天无卡片（需要 --seed）');
+    add('展开入口存在', false, `当天无卡片${seedNote || '（需要 --seed）'}`);
   } else {
     add('点击展开渲染详情面板', expand.hasDetail && expand.hasBody, expand.bodyText);
     add('详情正文非空', expand.bodyText.length > 0, expand.bodyText);
@@ -155,6 +210,13 @@ export async function runCalendarVisual({ page, width, outDir }) {
     })(),
   }));
   add('无横向溢出（文档级）', overflow.doc <= 1, `overflowX=${overflow.doc}px @${width}px`);
+
+  // ── D-16 自清理：删掉本场景自备的示例卡，逐宽度跑时不叠加
+  if (hostPort && selfSeedIds.length) {
+    await deleteCards(hostPort, selfSeedIds);
+    const left = await countCards(hostPort);
+    add('自备示例卡已清理', left === 0, `deleted=${selfSeedIds.length} left=${left}`);
+  }
 
   return { checks };
 }

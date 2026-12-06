@@ -226,17 +226,33 @@ export async function runEditor({ page, width, hostPort, outDir }) {
   add('保存 = solid/md', buttons.save?.variant === 'solid' && buttons.save?.size === 'md', JSON.stringify(buttons.save));
   add('取消 = outline/md', buttons.cancel?.variant === 'outline' && buttons.cancel?.size === 'md', JSON.stringify(buttons.cancel));
 
-  // ── ⑤ 版本徽标 === manifest.version ──
+  // ── ⑤ 侧栏版本徽标（#version-chip）=== manifest.version ──
+  // D-15：旧断言查 #app-version（该 id 只在 options.html）；侧栏真实徽标是
+  // #version-chip，由 views/version.js 的 renderVersionChip 渲染 `.version-chip-text`（`v<version>`）
+  // 并可能追加 dev / ↑ / ? 标记 span。
   const version = await page.evaluate(() => {
-    const el = document.getElementById('app-version');
+    const chip = document.getElementById('version-chip');
+    const cs = chip ? getComputedStyle(chip) : null;
     return {
-      text: (el?.textContent || '').trim(),
-      display: el ? getComputedStyle(el).display : 'missing',
+      exists: !!chip,
+      text: (chip?.querySelector('.version-chip-text')?.textContent || '').trim(),
+      hidden: chip ? chip.hidden : true,
+      display: cs ? cs.display : 'missing',
+      ariaLabel: chip?.getAttribute('aria-label') || '',
       manifest: chrome.runtime.getManifest().version,
     };
   });
-  add('版本徽标 = manifest.version', version.text === `v${version.manifest}`, `${version.text} vs ${version.manifest}`);
-  add('版本徽标可见（非 display:none）', version.display !== 'none' && version.text !== '', version.display);
+  add(
+    '侧栏版本徽标（#version-chip）文本含 manifest.version',
+    version.exists && version.text.includes(version.manifest),
+    `${version.text} vs ${version.manifest}`,
+  );
+  add(
+    '侧栏版本徽标可见且非占位（非 hidden / display:none / v?）',
+    version.exists && !version.hidden && version.display !== 'none'
+      && version.text !== '' && version.text !== 'v?',
+    `hidden=${version.hidden} display=${version.display} text="${version.text}" aria-label="${version.ariaLabel}"`,
+  );
 
   // ── ①c 内建可选字段可在编辑器里按需加入 / 隐藏（2026-11-10）──
   // 守住：新建卡片不再必须“先建模板”才能用优先级；默认集不变（上面已断言）。
