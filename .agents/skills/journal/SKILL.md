@@ -25,9 +25,9 @@ description: 操作 Journal 每日日志扩展的数据（日志 + TODO + 热力
 | **dev**（本仓库） | **8766** | `node E:/primary/projects/journal/host/server.js`（或 `host\start-dev.bat`） | `E:/primary/data/journal-dev/journal.db` |
 | **prod**（现役，Chrome 在用） | **8765** | `D:/Apps/ChromeExtensions/journal/host/server.js` | `E:/primary/data/journal/journal.db` |
 
-- CLI（`cli.mjs`）默认连 dev（8766），可用环境变量 `JOURNAL_HOST` 覆盖。
+- **CLI（`cli.mjs`）端口规则**：显式设置 `JOURNAL_HOST` → 只打它（不探测）；未设置 → 只读命令（`today`/`read`/`todo list`/`heatmap`/`sync status|config`/`card list`）自动探测 `[8766, 8765]` 取第一个活的（输出里的 `target` 回显实际打了哪个）；**写命令只打 8766、绝不自动回退**（防误写生产库），要写 8765 必须显式 `JOURNAL_HOST=http://127.0.0.1:8765`。
 - ⚠️ 对 8765 的写操作会直接进生产库；除非用户明确要改现役数据，否则一律走 dev（8766）。
-- 目标 host 未启动时 CLI 返回 `HOST_OFFLINE`，需先启动它。
+- 目标 host 未启动时 CLI 返回 `HOST_OFFLINE`（写命令的报错会明确「不自动回退」），需先启动它。
 
 ## ⭐ 数据模型（务必先读，避免写错地方）
 
@@ -36,7 +36,7 @@ Journal 有**两套互不相通的数据结构**，注意区分：
 | 结构 | 存什么 | CLI 操作 | UI 是否显示 |
 |------|--------|----------|------------|
 | **`journals`**（按天；markdown 文本） | 每天的"段落式日志"，如句柄排查那几大段 | `read` / `write` / `delete` | **界面不显示**（仅供 AI/CLI/today 查询） |
-| **`cards`**（按天 + 时间） | 一条条"卡片"：文本/任务/灵感，带 `time` 时间戳，按时间线排列 | 无 CLI 命令，需走 `POST /api/cards` 或直接改 `cards` | **界面显示**（侧边栏时间线） |
+| **`cards`**（按天 + 时间） | 一条条"卡片"：文本/任务/灵感，带 `time` 时间戳，按时间线排列 | `card list` / `card add` / `card done` / `card delete` | **界面显示**（侧边栏时间线） |
 
 **核心规则**：
 - **想让用户在扩展界面里看到某段内容 → 必须写 `cards`**（带 `assignedDate` 和 `time`），不是 `journals`。
@@ -125,6 +125,7 @@ $CLI delete <day>                       # 删除某天日志
 ```
 
 - day 格式 `YYYY-MM-DD`（如 `2026-09-17`）
+- 无效日期（如 `2026-13-99`）会被 CLI 拒绝：输出 `CLI_ERROR` 并附合法示例，不会静默返回空结果
 - `write` 是**覆盖写入**，若需追加请先 `read` 再拼接
 
 ### TODO 操作
@@ -148,34 +149,52 @@ $CLI heatmap                                # 各天是否有记录
 
 ## 创建卡片（界面可见）
 
-> CLI 没有卡片命令，需要直接调 host 的 HTTP API（`$BASE`，见顶部环境表；在仓库工作时默认 8766）。
+> ⭐ **首选 CLI `card` 子命令**：自动探测 provenance、自动算 `endTime`，不用手拼 JSON。
+> curl 直连 HTTP API 仅作备用（见本节末尾）。
 
-**创建单张卡片**（`assignedDate` = 哪天，`time` = 时间刻度，建议用整点/半点）：
+```bash
+$CLI card add <title> --date YYYY-MM-DD --time HH:MM \
+  [--content "..."] [--tags a,b] [--project <name>] \
+  [--status todo|doing|done] [--priority high|medium|low]
+$CLI card list [--date YYYY-MM-DD]   # 列出卡片（可选按天过滤）
+$CLI card done <id>                   # 标记完成
+$CLI card delete <id> --confirm       # 删除（需 --confirm 防误操作）
+```
+
+- `card add` 的 `--date` + `--time` **必填**；`endTime` 自动 = `time` + 30 分钟（界面时间线才画得出时长）。
+- `--time` 建议对齐 15 分钟网格（`:00`/`:15`/`:30`/`:45`，如 09:00、14:30）；不带 `time` 的卡片落「全天」组（底部）。
+- 带 `--status`（`todo`/`doing`/`done`）→ 建「待办型」卡片；不带 → 按文本卡处理（`type` 由 host 推导）。
+- **⭐ 必须带 `--tags`（项目标签）**：建议用项目名/仓库名（如 `journal`、`LiCASmart`、`tabshelf`），否则界面无法按项目筛选、导出到 Obsidian 后也归不了类；`--project` 给项目目录（如 `E:/primary/projects/journal`）。
+- provenance 自动探测（会话内跑 CLI 标 `agent-assisted`），无需手填；需要时可加 `--origin`/`--agent`/`--model`/`--project` 覆盖，详见上文「来源元数据」。
+
+**示例（可直接照抄）**：
+
+```bash
+# 界面可见地记一条：9/24 下午 14:00 见客户（自动写 14:00–14:30）
+$CLI card add "下午见客户" --date 2026-09-24 --time 14:00 --tags journal --project E:/primary/projects/journal
+
+# 建一张带状态的任务卡
+$CLI card add "优化侧栏滚动" --date 2026-09-24 --time 09:30 --tags journal --status todo --priority high
+
+# 看当天卡片 / 完成后销掉
+$CLI card list --date 2026-09-24
+$CLI card done c_1790228243977
+```
+
+**备用：curl 直连 HTTP API**（仅当 CLI 不可用时；`$BASE` 见顶部环境表，在仓库工作时默认 8766）：
 
 ```bash
 curl -X POST $BASE/api/cards \
   -H "Content-Type: application/json" \
-  -d '{"content":"下午见客户","type":"text","assignedDate":"2026-09-17","time":"14:00"}'
-```
-
-- `type`：`text`（文本）/ `task`（任务） / `idea`（灵感）
-- 想在界面时间线显示，务必给 `assignedDate` + `time`（建议 `:00`/`:15`/`:30`/`:45` 对齐网格，如 09:00、14:30）
-- **⭐ 必须带 `tags`（项目标签）**：写卡片时一律带上项目标签，否则界面无法按项目筛选、导出到 Obsidian 后也归不了类。
-  `"tags":["journal"]` —— 用项目名/仓库名（如 `journal`、`LiCASmart`、`tabshelf`）。
-  同时 `provenance.project` 给项目目录（如 `E:/primary/projects/journal`）。
-- **agent 调用时加 `provenance`**（让人知道是谁写的；不加则 host 默认标 `human`）：
-  `"provenance":{"origin":"agent-assisted","agent":"pi","model":"$PI_MODEL","project":"工作目录"}`
-  详见上文「来源元数据」章节。
-
-**完整示例（agent 写一张卡，带标签 + 来源）**：
-
-```bash
-curl -X POST $BASE/api/cards   -H "Content-Type: application/json"   -d '{"content":"优化侧栏滚动","type":"text","tags":["journal"],
-       "assignedDate":"2026-09-24","time":"09:30","startTime":"09:30","endTime":"10:00",
+  -d '{"content":"下午见客户","type":"text","tags":["journal"],
+       "assignedDate":"2026-09-24","time":"14:00","startTime":"14:00","endTime":"14:30",
        "provenance":{"origin":"agent-assisted","agent":"pi","model":"deepseek-v4-pro","project":"E:/primary/projects/journal"}}'
 ```
 
-**把一段日志转成多张卡片**（让界面能看到）：先 `$CLI read <day>` 拿到 journals 文本，再按段落拆开分别 `POST /api/cards`，每段一个时间。
+- `type`：`text`（文本）/ `task`（任务） / `idea`（灵感）；直连时 `tags`/`provenance` 都要自己填（CLI 的 `--tags` 就是填 `tags`）。
+- 想在界面时间线显示，务必给 `assignedDate` + `time`（建议 `:00`/`:15`/`:30`/`:45` 对齐网格，如 09:00、14:30）。
+
+**把一段日志转成多张卡片**（让界面能看到）：先 `$CLI read <day>` 拿到 journals 文本，再按段落拆开分别 `$CLI card add`，每段一个时间。
 
 ## 模板管理（agent 可创建/管理模板）
 
@@ -210,8 +229,8 @@ curl -X DELETE $BASE/api/meta/templates/t_agent_review
 | 用户说 | 执行 |
 |--------|------|
 | "我今天做了什么" / "看看日志" | `$CLI today` |
-| "今天记录一下：下午见客户"（想让界面显示） | `POST /api/cards`（`assignedDate`=今天，`time` 对齐 15 分钟网格，如 14:00） |
-| "给 7/8 加一条：整理报告" | `read 2026-07-08` 看当天卡片/日志 → 决定加 `journals` 还是 `cards`。若要在界面看到 → `POST /api/cards` |
+| "今天记录一下：下午见客户"（想让界面显示） | `$CLI card add "下午见客户" --date <今天> --time 14:00 --tags journal`（时间对齐 15 分钟网格） |
+| "给 7/8 加一条：整理报告" | `read 2026-07-08` 看当天卡片/日志 → 决定加 `journals` 还是 `cards`。若要在界面看到 → `$CLI card add "整理报告" --date 2026-07-08 --time 09:00 --tags <项目>` |
 | "我的待办有哪些" | `$CLI todo list` |
 | "加个待办：写周报，明天截止" | `$CLI todo add "写周报" --due <明天> --time 14:00`（要显示在时间线上就给 `--time`）|
 | "把 X 待办标完成" | `$CLI todo list` → 找到 id → `$CLI todo done <id>` |
@@ -349,7 +368,7 @@ node E:/primary/projects/journal/host/auto-summary.mjs --dry-run
 - **`journals` 与 `cards` 的关系**：`journals` 只是纯文本归档区；**界面时间线只读 `cards`**。
   host 在启动时会把 `journals` 回填为 `c_mj_<day>` 卡片（幂等），
   且 `PUT /api/journals/:day` 会双写对应卡片 —— 但这类自动卡片 **`time` 为 null，会显示在「全天」**。
-  想在具体时刻显示 → 用 `POST /api/cards` 并明确给 `time`。
+  想在具体时刻显示 → `$CLI card add ... --time HH:MM`（或 curl `POST /api/cards` 并明确给 `time`）。
 - **追加日志**：先 `read` 再 `write` 覆盖，避免丢内容
-- 所有输出为 JSON，`ok:false` 时看 `error.code`（`HOST_OFFLINE` = 启动 host；`VALIDATION_ERROR` = 参数错误；`NOT_FOUND` = 目标不存在）
+- 所有输出为 JSON，`ok:false` 一律打印后 exit 1，自动化可直接用 `$?` 判定（0 = 成功，1 = 失败）；失败时看 `error.code`（`HOST_OFFLINE` = 启动 host；`VALIDATION_ERROR` = 参数错误；`NOT_FOUND` = 目标不存在）
 - 数据文件（SQLite 权威库；扩展是镜像缓存）：dev `E:/primary/data/journal-dev/journal.db`，prod `E:/primary/data/journal/journal.db`（见顶部环境表）
