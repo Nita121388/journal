@@ -175,6 +175,20 @@ host\deploy-prod-host.bat          # 必须在 main 分支跑（会自检 8765�
 
 ---
 
+## 本机验收注意
+
+1. **健康检查一律 `curl --noproxy '*'`**。本机有系统代理（`HTTP_PROXY=127.0.0.1:7890`），
+   直接 `curl 127.0.0.1:<未监听端口>` 会被代理响成 **502** —— 看起来像服务活着但挂了。
+   加 `--noproxy '*'` 拿到 **000** 才是真·连接拒绝；Node `fetch` 不读 env 代理，CLI 不受影响。
+2. **现役 8765 是生产库**。8765 上跑的是 prod host（数据 `E:\primary\data\journal`）。
+   验收 / 自动化一律只用**隔离端口 + 临时数据目录**（`start-dev.bat` 是 8766 + dev 数据；
+   dev-loop 自带隔离），不要把 8765 当测试对象。
+3. **写入生产库的判定口径**：只要请求目标是 `127.0.0.1:8765`（prod 实例），
+   或数据出现在 `E:\primary\data\journal\journal.db`，即视为已写生产库。
+   判定看**实际 target 端口 / 落盘路径**，不看命令是否返回 ok。
+
+---
+
 ## 历史迁移记录
 
 - `E:\primary\_backup\journal-migration-2026-11-07\` — 路径迁移（项目/数据/部署三分）

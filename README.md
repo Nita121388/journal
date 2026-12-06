@@ -42,9 +42,6 @@
 - **到点提醒**：卡片有开始时间且当天未完成时，到点弹系统通知
   （`chrome.alarms` + `notifications`，完全本机计算、不联网；设置页可关）
 
-- **到点提醒**：卡片有开始时间且当天未完成时，到点弹系统通知
-  （`chrome.alarms` + `notifications`，完全本机计算、不联网；设置页可关）
-
 ## AI 操作
 
 自然语言增删改查，走本地 host：
@@ -81,9 +78,13 @@ host 是权威数据源（SQLite，`host/data/journal.db`），扩展侧 `chrome
 host 可选（缺省时扩展仍可离线读写缓存，只是不落库）：
 
 ```bash
-node host/server.js            # 启动本地权威服务（默认 127.0.0.1:8765）
+node host/server.js            # 默认 127.0.0.1:8766（dev/local）；main 分支源码是 8765；看本机布局见 docs/local-dev-layout.md
 node host/cli.mjs --help       # agent / CLI 客户端
 ```
+
+> **默认端口由分支决定**：main=8765、dev/local=8766，单一真源是
+> `extension/shared/protocol.js` 的 `DEFAULT_HOST_PORT`；
+> 完整本机布局（部署 / 数据 / 端口映射）见 [docs/local-dev-layout.md](docs/local-dev-layout.md)。
 
 ## 技术栈
 

@@ -26,8 +26,11 @@
 但**改动无法保存**。
 
 ```bash
-node host/server.js        # 启动，默认 127.0.0.1:8766
+node host/server.js        # 默认 127.0.0.1:8766；若你装的是稳定版则 8765
 ```
+
+> 默认端口由分支决定：main=8765、dev/local=8766，单一真源是 `extension/shared/protocol.js`；
+> 本机端口与布局以 [docs/local-dev-layout.md](local-dev-layout.md) 为准。
 
 侧栏顶部会显示一个状态灯：🟢 已连接 / 🔴 未连接。未连接时页面顶部会出现一条
 **持久提示条**，点上面的「启动服务」按钮即可拉起。

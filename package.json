@@ -16,7 +16,8 @@
     "host": "npm --prefix host start",
     "dev-loop": "node dev-loop/dev-loop.mjs",
     "test:dev-loop": "npm --prefix dev-loop test",
-    "test:ui": "node dev-loop/dev-loop.mjs --scenario smoke --width 320,360,400,500"
+    "test:ui": "node dev-loop/dev-loop.mjs --scenario smoke --width 320,360,400,500",
+    "verify": "npm run lint && npm test && npm run test:ui"
   },
   "engines": {
     "node": ">=18"
